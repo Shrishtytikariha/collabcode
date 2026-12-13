@@ -37,6 +37,7 @@ HTML = r"""
 <head>
 <title>CollabCode - Live Editor</title>
 <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<script src="https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js"></script>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#101522;color:#e8edf7;font-family:Arial}
@@ -58,7 +59,7 @@ button{background:#5288ee;color:white;cursor:pointer}
 </head>
 <body>
 <header>
-<h2>⚡ CollabCode</h2>
+<h2> CollabCode</h2>
 <span id="status">Connecting...</span>
 </header>
 <main>
@@ -66,27 +67,40 @@ button{background:#5288ee;color:white;cursor:pointer}
 <h3>Collaborative Code Editor</h3>
 <div class="small">Room: <b id="roomLabel">general</b></div>
 <textarea id="editor" spellcheck="false"></textarea>
+
 <br>
+
+<button onclick="runCode()">▶ Run Code</button>
 <button onclick="saveVersion()">Save Version</button>
+
+<h3>Output</h3>
+<pre id="output" style="
+background:#0c1220;
+color:#79e6a1;
+padding:15px;
+border-radius:8px;
+min-height:80px;
+white-space:pre-wrap;
+"></pre>
 <button onclick="showVersions()">Version History</button>
 <h3>Version History</h3>
 <div id="versions" class="small"></div>
 </section>
 <aside>
 <div class="panel">
-<h3>👥 Online Members</h3>
+<h3> Online Members</h3>
 <div id="users"></div>
 </div>
 <br>
 <div class="panel">
-<h3>💬 Team Chat</h3>
+<h3> Team Chat</h3>
 <div id="chat"></div>
 <input id="message" placeholder="Type a message...">
 <button onclick="sendMessage()">Send</button>
 </div>
 <br>
 <div class="panel">
-<h3>📝 Code Review</h3>
+<h3> Code Review</h3>
 <input id="review" placeholder="Write a review comment">
 <button onclick="sendReview()">Add Comment</button>
 <div id="reviews"></div>
@@ -105,7 +119,7 @@ let typingTimer;
 let applyingRemote = false;
 
 socket.on("connect",()=>{
- document.getElementById("status").textContent="🟢 Connected";
+ document.getElementById("status").textContent=" Connected";
  socket.emit("join",{name,room});
 });
 
@@ -144,7 +158,41 @@ function escapeHTML(s){
  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
  }[c]));
 }
+let pyodide = null;
 
+async function runCode() {
+    const output = document.getElementById("output");
+    const code = editor.value;
+
+    output.textContent = "Running...";
+
+    try {
+        if (!pyodide) {
+            pyodide = await loadPyodide();
+        }
+
+        let result = "";
+
+        pyodide.setStdout({
+            batched: (text) => {
+                result += text + "\n";
+            }
+        });
+
+        pyodide.setStderr({
+            batched: (text) => {
+                result += text + "\n";
+            }
+        });
+
+        await pyodide.runPythonAsync(code);
+
+        output.textContent = result || "Program executed successfully.";
+
+    } catch (error) {
+        output.textContent = "Error: " + error.message;
+    }
+}
 function sendMessage(){
  const el=document.getElementById("message");
  if(el.value.trim()){
